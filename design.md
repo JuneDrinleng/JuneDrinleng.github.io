@@ -1,10 +1,10 @@
 # LUNE Design System & Architecture Specification
 
-This document defines the visual design system, layout architecture, motion choreography, and privacy model for **LUNE (`lune.ltd`)**, a private personal knowledge base.
+This document defines the visual design system, layout architecture, motion choreography, and privacy model for **LUNE (`wiki.junedrinleng.com`)**, a private personal knowledge base.
 
 > **Domain Separation**
 > - `junedrinleng.com` — Public personal profile & CV.
-> - `lune.ltd` (this repository) — Private personal knowledge base gated behind GitHub OAuth.
+> - `wiki.junedrinleng.com` (this repository) — Private personal knowledge base gated behind GitHub OAuth.
 
 ---
 
@@ -64,7 +64,7 @@ LUNE follows the **International Typographic Style (Swiss Editorial)** adapted f
   - **Route Sweep Bar**: a `2px` hairline indicator along the bottom edge that sweeps on route transitions.
 
 ### 3.2 Default Landing Page — Restricted Login Gate (`/`, unauthenticated)
-- Full-viewport architectural dot-grid canvas (`.bg-swiss-dots`) with top/bottom monospace coordinate rails (`DOMAIN // LUNE.LTD`).
+- Full-viewport architectural dot-grid canvas (`.bg-swiss-dots`) with top/bottom monospace coordinate rails (`DOMAIN // WIKI.JUNEDRINLENG.COM`).
 - Centered `2px`-bordered Swiss card with offset shadow:
   - Status header (`RESTRICTED ACCESS` · `OWNER ONLY`).
   - Lock emblem, `LUNE` title, bilingual description of the private knowledge base.

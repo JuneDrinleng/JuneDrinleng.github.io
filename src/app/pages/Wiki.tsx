@@ -62,7 +62,7 @@ function stepSpring(
 export default function Wiki() {
   const { theme } = useTheme();
   const { language, t } = useLanguage();
-  const { token } = useAuth();
+  const { isOwner, token } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -138,7 +138,7 @@ export default function Wiki() {
   searchQueryRef.current = searchQuery;
 
   const loadWiki = useCallback(() => {
-    if (!token) return;
+    if (!isOwner) return;
     let cancelled = false;
     setLoading(true);
     setError(false);
@@ -162,7 +162,7 @@ export default function Wiki() {
     return () => {
       cancelled = true;
     };
-  }, [token, language]);
+  }, [isOwner, token, language]);
 
   useEffect(() => {
     return loadWiki();

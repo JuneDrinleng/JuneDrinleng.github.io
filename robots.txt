@@ -1,3 +1,3 @@
 User-agent: *
 Allow: /
-Sitemap: https://lune.ltd/sitemap.xml
+Sitemap: https://wiki.junedrinleng.com/sitemap.xml

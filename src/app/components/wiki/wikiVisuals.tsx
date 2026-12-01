@@ -799,7 +799,7 @@ export function WikiFooter({ entries, notesCount, onScrollTo }: WikiFooterProps)
 
           <div className="space-y-2 text-[13px]">
             <div className="font-medium" style={{ color: "var(--fg-primary)" }}>
-              LUNE.LTD
+              WIKI.JUNEDRINLENG.COM
             </div>
             <ul className="space-y-1.5" style={{ color: "var(--fg-secondary)" }}>
               <li>
@@ -826,7 +826,7 @@ export function WikiFooter({ entries, notesCount, onScrollTo }: WikiFooterProps)
           style={{ borderColor: "var(--border-l1)", color: "var(--fg-tertiary)" }}
         >
           <div className="flex flex-wrap items-center gap-4">
-            <span>© 2026 LUNE.LTD</span>
+            <span>© 2026 LUNE · WIKI.JUNEDRINLENG.COM</span>
             <span>Private Notes Knowledge Base</span>
             <span>notes/wiki/*.md</span>
           </div>

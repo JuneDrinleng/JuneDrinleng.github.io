@@ -108,7 +108,7 @@ export function clearWikiCache(): void {
   wikiCache = null;
 }
 
-export async function getAllWiki(token: string): Promise<WikiEntry[]> {
+export async function getAllWiki(token?: string | null): Promise<WikiEntry[]> {
   if (wikiCache) return wikiCache;
 
   const rawEntries = await fetchAllWikiRaw(token);
@@ -122,7 +122,7 @@ export async function getAllWiki(token: string): Promise<WikiEntry[]> {
 
 export async function getWikiEntry(
   slug: string,
-  token: string,
+  token?: string | null,
 ): Promise<WikiEntry | undefined> {
   const cached = wikiCache?.find((e) => e.slug === slug);
   if (cached) return cached;

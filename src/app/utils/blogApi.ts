@@ -1,8 +1,12 @@
-// Blog content is served by an authenticated Cloudflare Worker that reads the
-// private posts repo. Nothing here is bundled at build time, so post content
-// never ships in the public static assets.
-const API_BASE =
-  import.meta.env.VITE_BLOG_API || "https://junedrinlengblog.zhuzilan520.workers.dev";
+import { getToken, notifyUnauthorized } from "../lib/auth";
+import type { GitHubUser } from "../lib/github";
+
+// Blog content and HttpOnly session cookies are served by a Cloudflare Worker
+// mounted on a first-party custom subdomain (`https://api.junedrinleng.com`), so
+// SameSite=Lax HttpOnly cookies work across Safari, iOS, and Chromium without
+// exposing any tokens to JavaScript on `wiki.junedrinleng.com`.
+export const API_BASE =
+  import.meta.env.VITE_BLOG_API || "https://api.junedrinleng.com";
 
 /** Raw markdown for a single post, as returned by the Worker. */
 export interface RawPost {
@@ -40,16 +44,100 @@ export interface ExternalGraphData {
   edges?: ExternalGraphEdge[];
 }
 
+export interface SessionExchangeResponse {
+  ok: boolean;
+  user: GitHubUser;
+  expiresAt: number;
+  devSessionToken?: string;
+}
+
+export type SessionCheckResponse =
+  | { authenticated: true; user: GitHubUser; expiresAt: number }
+  | { authenticated: false };
+
+function buildWorkerInit(token?: string | null, extra?: RequestInit): RequestInit {
+  const effectiveToken = token || getToken();
+  const headers = new Headers(extra?.headers);
+  if (effectiveToken) {
+    headers.set("Authorization", `Bearer ${effectiveToken}`);
+  }
+  return {
+    ...extra,
+    credentials: "include",
+    headers,
+  };
+}
+
+/**
+ * Exchange a one-time GitHub OAuth token (`scope=read:user`) for a Worker-signed
+ * `__Host-lune_session` HttpOnly cookie. The GitHub token is discarded immediately
+ * by the caller and never stored in browser storage.
+ */
+export async function exchangeGitHubSession(
+  githubOAuthToken: string,
+): Promise<SessionExchangeResponse> {
+  const r = await fetch(`${API_BASE}/api/session`, {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Authorization: `Bearer ${githubOAuthToken}`,
+    },
+  });
+
+  if (!r.ok) {
+    let errCode = "oauth_failed";
+    try {
+      const body = (await r.json()) as { error?: string };
+      if (body?.error === "non_owner") errCode = "non_owner";
+      else if (body?.error === "session_config_error") errCode = "session_config_error";
+    } catch {
+      // Ignore parse failure
+    }
+    throw new Error(errCode);
+  }
+
+  return r.json() as Promise<SessionExchangeResponse>;
+}
+
+/** Validate the active HttpOnly session cookie (and trigger sliding renewal if due). */
+export async function fetchCurrentSession(): Promise<SessionCheckResponse> {
+  const r = await fetch(`${API_BASE}/api/session`, buildWorkerInit());
+  if (r.status === 401 || r.status === 403) {
+    return { authenticated: false };
+  }
+  if (!r.ok) {
+    throw new Error(`Session check failed: ${r.status}`);
+  }
+  return r.json() as Promise<SessionCheckResponse>;
+}
+
+/** Clear the `__Host-lune_session` HttpOnly cookie on the Worker. */
+export async function logoutWorkerSession(): Promise<void> {
+  try {
+    await fetch(`${API_BASE}/api/logout`, {
+      method: "POST",
+      credentials: "include",
+    });
+  } catch {
+    // Best-effort network cleanup
+  }
+}
+
 /**
  * Fetch every post's raw markdown for a language in one request.
- * The viewer is already authenticated, so shipping bodies to their browser is
- * expected; the point is that bodies are never in the public bundle.
  */
-export async function fetchAllPostsRaw(lang: "zh" | "en", token: string): Promise<RawPost[]> {
-  const r = await fetch(`${API_BASE}/api/posts?lang=${lang}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (r.status === 401 || r.status === 403) throw new Error("unauthorized");
+export async function fetchAllPostsRaw(
+  lang: "zh" | "en",
+  token?: string | null,
+): Promise<RawPost[]> {
+  const r = await fetch(
+    `${API_BASE}/api/posts?lang=${lang}`,
+    buildWorkerInit(token),
+  );
+  if (r.status === 401 || r.status === 403) {
+    notifyUnauthorized();
+    throw new Error("unauthorized");
+  }
   if (!r.ok) throw new Error(`Blog API error: ${r.status}`);
   return r.json() as Promise<RawPost[]>;
 }
@@ -58,13 +146,17 @@ export async function fetchAllPostsRaw(lang: "zh" | "en", token: string): Promis
 export async function fetchPostMarkdown(
   slug: string,
   lang: "zh" | "en",
-  token: string,
+  token?: string | null,
 ): Promise<RawPost | null> {
-  const r = await fetch(`${API_BASE}/api/posts/${encodeURIComponent(slug)}?lang=${lang}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const r = await fetch(
+    `${API_BASE}/api/posts/${encodeURIComponent(slug)}?lang=${lang}`,
+    buildWorkerInit(token),
+  );
   if (r.status === 404) return null;
-  if (r.status === 401 || r.status === 403) throw new Error("unauthorized");
+  if (r.status === 401 || r.status === 403) {
+    notifyUnauthorized();
+    throw new Error("unauthorized");
+  }
   if (!r.ok) throw new Error(`Blog API error: ${r.status}`);
   return r.json() as Promise<RawPost>;
 }
@@ -74,11 +166,15 @@ export async function fetchPostMarkdown(
  * Never throws on 404 or network issues: returns `null` so the caller can
  * fall back cleanly to the foundational frontmatter `#Tag` graph.
  */
-export async function fetchExternalGraph(token: string): Promise<ExternalGraphData | null> {
+export async function fetchExternalGraph(
+  token?: string | null,
+): Promise<ExternalGraphData | null> {
   try {
-    const r = await fetch(`${API_BASE}/api/graph`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    const r = await fetch(`${API_BASE}/api/graph`, buildWorkerInit(token));
+    if (r.status === 401 || r.status === 403) {
+      notifyUnauthorized();
+      return null;
+    }
     if (r.ok) {
       return (await r.json()) as ExternalGraphData;
     }
@@ -105,13 +201,14 @@ export async function fetchExternalGraph(token: string): Promise<ExternalGraphDa
  * In local dev, falls back to `/__dev_notes_wiki.json` if the Worker endpoint
  * is unavailable.
  */
-export async function fetchAllWikiRaw(token: string): Promise<RawPost[]> {
+export async function fetchAllWikiRaw(token?: string | null): Promise<RawPost[]> {
   let lastError: unknown;
   try {
-    const r = await fetch(`${API_BASE}/api/wiki`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (r.status === 401 || r.status === 403) throw new Error("unauthorized");
+    const r = await fetch(`${API_BASE}/api/wiki`, buildWorkerInit(token));
+    if (r.status === 401 || r.status === 403) {
+      notifyUnauthorized();
+      throw new Error("unauthorized");
+    }
     if (r.ok) {
       return (await r.json()) as RawPost[];
     }
@@ -138,15 +235,19 @@ export async function fetchAllWikiRaw(token: string): Promise<RawPost[]> {
  */
 export async function fetchWikiMarkdown(
   slug: string,
-  token: string,
+  token?: string | null,
 ): Promise<RawPost | null> {
   let lastError: unknown;
   let status404 = false;
   try {
-    const r = await fetch(`${API_BASE}/api/wiki/${encodeURIComponent(slug)}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (r.status === 401 || r.status === 403) throw new Error("unauthorized");
+    const r = await fetch(
+      `${API_BASE}/api/wiki/${encodeURIComponent(slug)}`,
+      buildWorkerInit(token),
+    );
+    if (r.status === 401 || r.status === 403) {
+      notifyUnauthorized();
+      throw new Error("unauthorized");
+    }
     if (r.ok) {
       return (await r.json()) as RawPost;
     }

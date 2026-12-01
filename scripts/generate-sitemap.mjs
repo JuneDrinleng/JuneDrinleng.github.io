@@ -5,7 +5,7 @@ import { fileURLToPath } from 'url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
 const DIST = resolve(ROOT, 'dist');
-const SITE_URL = 'https://lune.ltd';
+const SITE_URL = 'https://wiki.junedrinleng.com';
 
 // Only the public gate root is listed; all knowledge base entries are private
 // and fetched from an authenticated Worker proxy.

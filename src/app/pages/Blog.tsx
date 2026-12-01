@@ -63,7 +63,7 @@ function getPostYear(rawDate: string): number | null {
 
 export default function Blog() {
   const { language, t } = useLanguage();
-  const { token } = useAuth();
+  const { isOwner, token } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -103,7 +103,7 @@ export default function Blog() {
 
   // Fetch posts and optional external graph overlay for authenticated owner
   const loadPosts = useCallback(() => {
-    if (!token) return;
+    if (!isOwner) return;
     let cancelled = false;
     setLoading(true);
     setError(false);
@@ -123,7 +123,7 @@ export default function Blog() {
     return () => {
       cancelled = true;
     };
-  }, [language, token]);
+  }, [isOwner, language, token]);
 
   useEffect(() => {
     return loadPosts();
@@ -511,7 +511,7 @@ export default function Blog() {
                 style={{ backgroundColor: "var(--kb-ok)" }}
               />
               <span>
-                LUNE.LTD // {t("私人知识库索引", "PRIVATE KNOWLEDGE INDEX")}
+                WIKI.JUNEDRINLENG.COM // {t("私人知识库索引", "PRIVATE KNOWLEDGE INDEX")}
               </span>
             </div>
             <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight">

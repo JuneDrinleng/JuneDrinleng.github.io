@@ -1,8 +1,7 @@
-# 博客内容鉴权 API（Cloudflare Worker）
+# 博客内容与会话鉴权 API（Cloudflare Worker）
 
-本目录提供让博客正文「真正只对鉴权用户可见」所需的 Worker 参考实现。
-公开 GitHub Pages 不再打包任何文章 Markdown；前端在 GitHub OAuth 登录后，
-通过本 Worker 的 `/api/posts` 端点拉取存放在 **private repo** 的文章。
+本目录提供让知识库正文「真正只对鉴权所有者可见」且支持 **14 天免重登（同站 `HttpOnly` Cookie）** 的 Worker 实现。
+公开 GitHub Pages（`wiki.junedrinleng.com`）不打包任何文章 Markdown；前端通过 GitHub OAuth 一次性验身后，由挂载在 `api.junedrinleng.com` 的 Worker 签发 `__Host-lune_session` 会话 Cookie 并代理读取 **private repo**。
 
 ## 架构
 
@@ -13,120 +12,71 @@ Private repo: JuneDrinleng/notes
   graph/graph.json 知识图谱增强结构（可选）
   wiki/*.md        Wiki 术语 / 技术 / 方案词条（可选，跳过 README.md 与 _*）
 
-Cloudflare Worker（合并进现有 junedrinlengblog.zhuzilan520.workers.dev）
-  GET /api/posts?lang=zh|en        → [{ slug, markdown }, ...]
-  GET /api/posts/:slug?lang=zh|en  → { slug, markdown }
-  GET /api/graph                   → graph/graph.json 图谱结构 JSON
-  GET /api/wiki                    → [{ slug, markdown }, ...]（wiki/*.md）
-  GET /api/wiki/:slug              → { slug, markdown }
-  - 校验调用者 OAuth token 是否为 ALLOWED_OWNER
-  - 用 PRIVATE_REPO_TOKEN（Worker secret）读取 private repo
-
-公开 GitHub Pages（JuneDrinleng/JuneDrinleng.github.io）
-  - 构建产物中没有任何 .md 正文
-  - Blog 与 Wiki 页面均通过 Worker API 异步获取
-  - Giscus 评论保持不变（仅用于 Blog）
+Cloudflare Worker（同时保留 junedrinlengblog.zhuzilan520.workers.dev 并绑定自定义域 api.junedrinleng.com）
+  POST /api/session                → 用一次性 GitHub OAuth token 换取 __Host-lune_session (HttpOnly Cookie)
+  GET  /api/session                → 校验当前会话并在剩余 < 7 天时自动续期至 14 天
+  POST /api/logout                 → 清除 __Host-lune_session Cookie
+  GET  /api/posts?lang=zh|en       → [{ slug, markdown }, ...]
+  GET  /api/posts/:slug?lang=zh|en → { slug, markdown }
+  GET  /api/graph                  → graph/graph.json 图谱结构 JSON
+  GET  /api/wiki                   → [{ slug, markdown }, ...]（wiki/*.md）
+  GET  /api/wiki/:slug             → { slug, markdown }
+  - 登录时校验一次 GitHub /user 是否为 ALLOWED_OWNER，之后全部通过本地 Web Crypto HMAC-SHA256 验签（< 0.1ms，零额外子请求）
+  - 用 PRIVATE_REPO_TOKEN（Worker Secret）读取 private repo
 ```
 
-## 部署步骤
+## Cloudflare 配置步骤
 
-### 1. 新建 private 内容仓库
+### 1. 给知识库配置 `wiki.junedrinleng.com`
 
-新建 private repo，把现有文章迁入（保持文件名/slug 不变，保证 `/blog/:slug` URL 不变）：
+1. 在 Cloudflare 的 **`junedrinleng.com`** 域名 → **DNS** → 添加一条 `CNAME` 记录：
+   - Name：`wiki`
+   - Target：`junedrinleng.github.io`
+   - Proxy status：建议先设为 **DNS only（灰色云朵）**，以便 GitHub Pages 自动签发 HTTPS 证书。
+2. 在 GitHub 仓库 `JuneDrinleng/JuneDrinleng.github.io` → **Settings** → **Pages** → **Custom domain** 填入 `wiki.junedrinleng.com` 并勾选 **Enforce HTTPS**。
 
-```
-posts/        ← 原 src/posts/*.md
-posts-en/     ← 原 src/posts-en/*.md
-```
+### 2. 给 Worker 绑定同站接口子域名 `api.junedrinleng.com`
 
-> 注意：图片仍走现有公开图床（`raw.githubusercontent.com/.../assets/img`），无需迁移。
->
-> 文章需保留规范 frontmatter（`title`、`date`，以及数组形式的 `tags: [..]`）。
-> 前端搜索与标签视图依赖这些字段；缺 `title` 或把 `tags` 写成标量字符串可能导致页面渲染异常。
+在 Cloudflare Dashboard → **Workers & Pages** → 点进你的 Worker（`junedrinlengblog`）→ **Settings** → **Domains & Routes** → **Add** → **Custom Domain**：
 
-### 2. 准备 private repo 读取凭据
+- 输入 `api.junedrinleng.com` 并保存（Cloudflare 会自动在 `junedrinleng.com` 下添加记录并签发 SSL 证书）。
+- **不要删除**原有的 `junedrinlengblog.zhuzilan520.workers.dev`，这样 GitHub OAuth App 里登记的回调地址完全无需改动。
 
-创建一个 **fine-grained PAT**（供 Worker 读取私有仓库）：
-- Repository access：只选 `JuneDrinleng/notes`
-- Permissions：`Contents: Read-only`、`Metadata: Read-only`
+### 3. 配置 `SESSION_SECRET` 密钥与环境变量
 
-> 私有仓库必须用 fine-grained PAT（含 Contents:Read）或经典 PAT 的完整 `repo` scope。
-> 经典 PAT 的 `public_repo` **读不了私有仓库**（会 404 → `/api/posts` 返回 502）。
-
-### 3. 合并路由到现有 Worker
-
-把 `blog-api.js` 中 `/api/posts`、`/api/graph` 和 `/api/wiki` 的处理逻辑合并进现有 OAuth Worker
-（保留它原有的 `/auth` 路由）。本文件已注明应在何处保留 `/auth`。
-若线上的 Worker 此前已部署，新增 Wiki 功能后需要**重新部署 Worker**以包含 `/api/wiki` 路由。
-
-### 4. 配置 Worker secrets / vars
+生成一个 32 字节以上的随机高强度密钥（例如运行 `openssl rand -hex 32`），添加到 Worker 的 **Variables and Secrets**（类型选 **Secret**）：
 
 ```bash
-wrangler secret put PRIVATE_REPO_TOKEN     # 第 2 步的 fine-grained PAT
+wrangler secret put SESSION_SECRET
+wrangler secret put PRIVATE_REPO_TOKEN
 ```
 
-在 `wrangler.toml` 的 `[vars]` 中：
+环境变量（Plaintext / `[vars]`）配置为：
 
 ```toml
 [vars]
 PRIVATE_REPO        = "JuneDrinleng/notes"
 PRIVATE_REPO_BRANCH = "main"
 ALLOWED_OWNER       = "JuneDrinleng"
-ALLOWED_ORIGINS     = "https://lune.ltd,http://localhost:5173"
+ALLOWED_ORIGINS     = "https://wiki.junedrinleng.com,http://localhost:5173"
 ```
 
-> `PRIVATE_REPO_TOKEN` 只存在于 Worker，永不下发到浏览器。
-> 访问者自己的 OAuth token 不需要 private repo 权限。
+### 4. 配置旧域名 `lune.ltd` 自动 301 跳转（到期前过渡）
 
-### 5. 前端配置（可选）
+1. 在 Cloudflare 进入 **`lune.ltd`** 域名 → **DNS**：确保根记录 `@`（及 `www`）已开启 **Proxied（橙色云朵）**（若原先指向 GitHub Pages 是灰色云朵，切为橙色云朵或改为 `A @ 192.0.2.1` 橙色云朵）。
+2. 进入 **`lune.ltd`** 的 **Rules（规则）** → **Redirect Rules（重定向规则）** → **Create rule**：
+   - When incoming requests match：**All incoming requests**
+   - URL redirect → Type：**Dynamic**
+   - Expression：`concat("https://wiki.junedrinleng.com", http.request.uri.path)`
+   - Status code：**301**，勾选 **Preserve query string**，点击 **Deploy**。
 
-前端默认请求 `https://junedrinlengblog.zhuzilan520.workers.dev`。
-若 Worker 域名不同，在 `.env` 设置：
+## 前端环境变量（可选）
 
-```env
-VITE_BLOG_API=https://your-worker.workers.dev
-```
-
-### 6. 从公开仓库移除 Markdown
-
-Worker 跑通后，把文章从公开仓库移除（迁到 private repo）：
-
-```bash
-git rm -r src/posts src/posts-en
-git commit -m "chore: move blog markdown to private repo"
-```
-
-`.gitignore` 已忽略 `src/posts/*.md` 和 `src/posts-en/*.md`，防止本地副本被重新提交。
-
-> Git 历史中已公开过的旧 Markdown 仍存在于历史记录中。若需从历史彻底清除，
-> 需另行重写历史（`git filter-repo`），本次未包含。
-
-## 部署前检查清单
-
-部署后若博客打不开（`/api/posts` 返回 502/403 或浏览器报 CORS），逐项核对：
-
-- [ ] **PRIVATE_REPO** 设为 `JuneDrinleng/notes`（不是占位名）。
-- [ ] **PRIVATE_REPO_TOKEN** 能读私有仓库（fine-grained Contents:Read 或经典 `repo`；`public_repo` 不够）。
-- [ ] **PRIVATE_REPO_BRANCH** 与 notes 默认分支一致（默认按 `main`；若是 `master` 等需显式设置）。
-- [ ] **ALLOWED_OWNER** 为精确大小写 `JuneDrinleng`（比较区分大小写）。
-- [ ] **ALLOWED_ORIGINS** 含站点精确源 `https://lune.ltd`（本地开发可加 `http://localhost:5173`；不要带结尾斜杠）。
-- [ ] `/api/posts`、`/api/graph` 与 `/api/wiki` 路由确实部署在前端请求的 Worker URL 上（默认 `https://junedrinlengblog.zhuzilan520.workers.dev`，否则设 `VITE_BLOG_API`）。
-- [ ] notes 仓库目录精确为 `posts/`、`posts-en/` 与 `wiki/`（大小写敏感；`wiki/` 内 `README.md` 与 `_` 开头文件会被自动忽略）。
-
-> 列表端点用单次 GraphQL 批量读取整个目录（约 2 个子请求），已规避 Cloudflare 免费版
-> 50 子请求上限，文章数量增长也不受影响。
-
-## 验证
-
-- 未带 token / 非 owner token 请求 `/api/posts` → 403
-- owner token 请求 → 返回文章数组
-- 浏览器 Network 中文章正文来自 Worker，而非站点 JS bundle
-- `grep` 构建产物 `dist/` 不含文章正文
+- `VITE_BLOG_API`：默认 `https://api.junedrinleng.com`
+- `VITE_OAUTH_BASE`：默认 `https://junedrinlengblog.zhuzilan520.workers.dev`
 
 ## 安全边界
 
-- 文章正文只存在于 private repo 与 Worker，不进入公开构建产物。
-- `PRIVATE_REPO_TOKEN` 不暴露给前端。
-- OAuth token 仍只在浏览器内存中（刷新后需重新登录）。
-- CORS 仅允许站点自身域名。
-- 历史评论位于公开仓库的 GitHub Discussions，仍是公开的，这是 Giscus 固有限制。
+- OAuth 仅请求 `read:user`（零仓库读写权限），且一次性 GitHub Token 在换取会话后立即丢弃，前端不留存。
+- 生产环境（`wiki.junedrinleng.com` ↔ `api.junedrinleng.com` 同属 `junedrinleng.com` 同站）会话凭证存放于 `__Host-lune_session`（`HttpOnly; Secure; SameSite=Lax; Path=/`），前端 JS 完全无法读取，防止离线盗用与子域覆盖。
+- 如需紧急吊销所有已登录设备，只需在 Cloudflare 后台更新 `SESSION_SECRET` 即可全网立即失效。

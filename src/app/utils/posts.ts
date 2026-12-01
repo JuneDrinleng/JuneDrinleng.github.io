@@ -134,14 +134,14 @@ export function clearPostsCache(): void {
   graphCache = undefined;
 }
 
-export async function getExternalGraph(token: string): Promise<ExternalGraphData | null> {
+export async function getExternalGraph(token?: string | null): Promise<ExternalGraphData | null> {
   if (graphCache !== undefined) return graphCache;
   const data = await fetchExternalGraph(token);
   graphCache = data;
   return data;
 }
 
-export async function getAllPosts(lang: "zh" | "en", token: string): Promise<Post[]> {
+export async function getAllPosts(lang: "zh" | "en", token?: string | null): Promise<Post[]> {
   if (cache[lang]) return cache[lang]!;
 
   const rawPosts = await fetchAllPostsRaw(lang, token);
@@ -156,7 +156,7 @@ export async function getAllPosts(lang: "zh" | "en", token: string): Promise<Pos
 export async function getPostBySlug(
   slug: string,
   lang: "zh" | "en",
-  token: string,
+  token?: string | null,
 ): Promise<Post | undefined> {
   const cached = cache[lang]?.find((p) => p.slug === slug);
   if (cached) return cached;
@@ -173,7 +173,7 @@ export async function getPostBySlug(
 export async function getPostAndAdjacent(
   slug: string,
   lang: "zh" | "en",
-  token: string,
+  token?: string | null,
 ): Promise<{ post: Post | undefined; prev: Post | undefined; next: Post | undefined }> {
   const allPosts = await getAllPosts(lang, token);
   const published = allPosts.filter((p) => !p.metadata.draft);

@@ -27,7 +27,7 @@ import { useMediaQuery } from "../hooks/useMediaQuery";
 export default function BlogPost() {
   const { slug } = useParams<{ slug: string }>();
   const { language, t } = useLanguage();
-  const { token } = useAuth();
+  const { isOwner, token } = useAuth();
   const navigate = useNavigate();
 
   const [post, setPost] = useState<Post | undefined>(undefined);
@@ -43,7 +43,7 @@ export default function BlogPost() {
 
   // Single cached fetch resolves both current post and adjacent prev/next posts
   useEffect(() => {
-    if (!slug || !token) return;
+    if (!slug || !isOwner) return;
     let cancelled = false;
     setLoading(true);
     setReadProgress(0);
@@ -67,7 +67,7 @@ export default function BlogPost() {
     return () => {
       cancelled = true;
     };
-  }, [slug, language, token]);
+  }, [slug, isOwner, language, token]);
 
   useEffect(() => {
     if (post && post.metadata.draft) navigate("/", { replace: true });

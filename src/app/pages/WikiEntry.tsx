@@ -39,7 +39,7 @@ export default function WikiEntry() {
   const { slug } = useParams<{ slug: string }>();
   const { theme } = useTheme();
   const { language, t } = useLanguage();
-  const { token } = useAuth();
+  const { isOwner, token } = useAuth();
   const navigate = useNavigate();
 
   useWikiRootOverflowClip();
@@ -54,7 +54,7 @@ export default function WikiEntry() {
   const [activeHeadingId, setActiveHeadingId] = useState("");
 
   useEffect(() => {
-    if (!slug || !token) return;
+    if (!slug || !isOwner) return;
     let cancelled = false;
     setLoading(true);
     setMobileTocOpen(false);
@@ -81,7 +81,7 @@ export default function WikiEntry() {
     return () => {
       cancelled = true;
     };
-  }, [slug, language, token]);
+  }, [slug, isOwner, language, token]);
 
   useEffect(() => {
     const onScroll = () => setShowTop(window.scrollY > 280);

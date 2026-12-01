@@ -22,10 +22,16 @@ function getErrorMessage(
       "The OAuth popup was blocked by your browser. Please allow popups and try again.",
     );
   }
+  if (code === "session_config_error") {
+    return t(
+      "服务端会话配置未完成：请在 Cloudflare Worker 中配置 SESSION_SECRET 密钥。",
+      "Server session not configured: please set SESSION_SECRET on the Cloudflare Worker.",
+    );
+  }
   if (code === "oauth_failed") {
     return t(
-      "GitHub 登录未完成或验证失败，请稍后重试。",
-      "GitHub authentication failed. Please try again.",
+      "GitHub 登录未完成或会话建立失败，请稍后重试。",
+      "GitHub authentication or session setup failed. Please try again.",
     );
   }
   return null;
@@ -64,7 +70,7 @@ export default function LoginGate() {
           className="w-full px-4 sm:px-6 lg:px-10 pt-5 flex items-center justify-between font-mono-kb text-xs"
           style={{ color: "var(--kb-ink-faint)" }}
         >
-          <span>DOMAIN // LUNE.LTD</span>
+          <span>DOMAIN // WIKI.JUNEDRINLENG.COM</span>
           <span className="hidden sm:inline">
             PRIVATE KNOWLEDGE BASE · GITHUB OAUTH
           </span>
