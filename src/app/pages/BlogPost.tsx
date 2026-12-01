@@ -13,7 +13,7 @@ import {
   useEffect,
   useState,
 } from "react";
-import { getPostAndAdjacent, type Post } from "../utils/posts";
+import { getAdjacentPosts, getPostBySlug, type Post } from "../utils/posts";
 import { useLanguage } from "../contexts/LanguageContext";
 import { useAuth } from "../contexts/AuthContext";
 import GiscusComments from "../components/GiscusComments";
@@ -41,22 +41,32 @@ export default function BlogPost() {
   const isDesktop = useMediaQuery("(min-width: 1024px)");
   const contentRef = useRef<HTMLDivElement>(null);
 
-  // Single cached fetch resolves both current post and adjacent prev/next posts
   useEffect(() => {
     if (!slug || !isOwner) return;
     let cancelled = false;
     setLoading(true);
+    setPrev(undefined);
+    setNext(undefined);
     setReadProgress(0);
     setMobileTocOpen(false);
 
-    getPostAndAdjacent(slug, language, token)
-      .then(({ post: p, prev: pr, next: nx }) => {
+    void getPostBySlug(slug, language, token)
+      .then((currentPost) => {
         if (cancelled) return;
-        setPost(p);
-        setPrev(pr);
-        setNext(nx);
+        setPost(currentPost);
         setLoading(false);
         if (contentRef.current) contentRef.current.scrollTop = 0;
+
+        if (!currentPost || currentPost.metadata.draft) return;
+        void getAdjacentPosts(slug, language, token)
+          .then(({ prev, next }) => {
+            if (cancelled) return;
+            setPrev(prev);
+            setNext(next);
+          })
+          .catch(() => {
+            // A failed index request should leave the current article readable.
+          });
       })
       .catch(() => {
         if (cancelled) return;

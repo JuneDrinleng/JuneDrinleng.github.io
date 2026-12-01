@@ -71,6 +71,7 @@ export default function Blog() {
   const [externalGraph, setExternalGraph] = useState<ExternalGraphData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   const [viewMode, setViewMode] = useState<ViewMode>("graph");
   const [density, setDensity] = useState<Density>("editorial");
@@ -101,17 +102,18 @@ export default function Blog() {
     setSelectedYear(urlYear);
   }, [searchParams]);
 
-  // Fetch posts and optional external graph overlay for authenticated owner
-  const loadPosts = useCallback(() => {
+  useEffect(() => {
     if (!isOwner) return;
     let cancelled = false;
     setLoading(true);
     setError(false);
-    Promise.all([getAllPosts(language, token), getExternalGraph(token)])
-      .then(([posts, graphData]) => {
+    void getExternalGraph(token).then((graphData) => {
+      if (!cancelled) setExternalGraph(graphData);
+    });
+    void getAllPosts(language, token)
+      .then((posts) => {
         if (cancelled) return;
         setAllPosts(posts.filter((p) => !p.metadata.draft));
-        setExternalGraph(graphData);
         setLoading(false);
         setStreamKey((k) => k + 1);
       })
@@ -123,11 +125,7 @@ export default function Blog() {
     return () => {
       cancelled = true;
     };
-  }, [isOwner, language, token]);
-
-  useEffect(() => {
-    return loadPosts();
-  }, [loadPosts]);
+  }, [isOwner, language, token, loadAttempt]);
 
   // Keyboard shortcut "/" focuses search
   useEffect(() => {
@@ -936,7 +934,7 @@ export default function Blog() {
                 </p>
                 <button
                   type="button"
-                  onClick={loadPosts}
+                  onClick={() => setLoadAttempt((attempt) => attempt + 1)}
                   className="kb-btn-outline px-4 py-2 text-xs font-mono-kb font-bold uppercase tracking-wider cursor-pointer"
                 >
                   {t("重试加载", "RETRY")}

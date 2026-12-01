@@ -126,31 +126,40 @@ function parsePost(slug: string, raw: string): Post {
 
 // 鉴权用户拉取的文章在会话内缓存，避免重复请求 Worker。
 const cache: Record<"zh" | "en", Post[] | null> = { zh: null, en: null };
-let graphCache: ExternalGraphData | null | undefined = undefined;
+const pendingPosts: Partial<Record<"zh" | "en", Promise<Post[]>>> = {};
+let graphCache: Promise<ExternalGraphData | null> | undefined;
 
 export function clearPostsCache(): void {
   cache.zh = null;
   cache.en = null;
+  delete pendingPosts.zh;
+  delete pendingPosts.en;
   graphCache = undefined;
 }
 
-export async function getExternalGraph(token?: string | null): Promise<ExternalGraphData | null> {
-  if (graphCache !== undefined) return graphCache;
-  const data = await fetchExternalGraph(token);
-  graphCache = data;
-  return data;
+export function getExternalGraph(token?: string | null): Promise<ExternalGraphData | null> {
+  return graphCache ??= fetchExternalGraph(token);
 }
 
 export async function getAllPosts(lang: "zh" | "en", token?: string | null): Promise<Post[]> {
-  if (cache[lang]) return cache[lang]!;
+  const cached = cache[lang];
+  if (cached) return cached;
+  const pending = pendingPosts[lang];
+  if (pending) return pending;
 
-  const rawPosts = await fetchAllPostsRaw(lang, token);
-  const posts = rawPosts
-    .map(({ slug, markdown }) => parsePost(slug, markdown))
-    .sort((a, b) => new Date(b.metadata.date).getTime() - new Date(a.metadata.date).getTime());
-
-  cache[lang] = posts;
-  return posts;
+  const request = fetchAllPostsRaw(lang, token).then((rawPosts) =>
+    rawPosts
+      .map(({ slug, markdown }) => parsePost(slug, markdown))
+      .sort((a, b) => new Date(b.metadata.date).getTime() - new Date(a.metadata.date).getTime()),
+  );
+  pendingPosts[lang] = request;
+  try {
+    const posts = await request;
+    if (pendingPosts[lang] === request) cache[lang] = posts;
+    return posts;
+  } finally {
+    if (pendingPosts[lang] === request) delete pendingPosts[lang];
+  }
 }
 
 export async function getPostBySlug(
@@ -166,27 +175,15 @@ export async function getPostBySlug(
   return parsePost(raw.slug, raw.markdown);
 }
 
-/**
- * Resolve the target post plus adjacent prev/next posts using a single cached
- * getAllPosts call (avoids firing two parallel Worker requests on direct links).
- */
-export async function getPostAndAdjacent(
+export async function getAdjacentPosts(
   slug: string,
   lang: "zh" | "en",
   token?: string | null,
-): Promise<{ post: Post | undefined; prev: Post | undefined; next: Post | undefined }> {
+): Promise<{ prev: Post | undefined; next: Post | undefined }> {
   const allPosts = await getAllPosts(lang, token);
   const published = allPosts.filter((p) => !p.metadata.draft);
-  const found = allPosts.find((p) => p.slug === slug);
-
-  if (!found) {
-    const fallback = await getPostBySlug(slug, lang, token);
-    return { post: fallback, prev: undefined, next: undefined };
-  }
-
   const index = published.findIndex((p) => p.slug === slug);
   return {
-    post: found,
     prev: index > 0 ? published[index - 1] : undefined,
     next: index !== -1 && index < published.length - 1 ? published[index + 1] : undefined,
   };
