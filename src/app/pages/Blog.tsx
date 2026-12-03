@@ -23,11 +23,13 @@ import { useLanguage } from "../contexts/LanguageContext";
 import { useAuth } from "../contexts/AuthContext";
 import YearPicker from "../components/YearPicker";
 import KnowledgeGraph from "../components/KnowledgeGraph";
+import KnowledgeEdition from "../components/KnowledgeEdition";
 import Footer from "../components/Footer";
+import "./knowledge-edition.css";
 
 const POSTS_PER_PAGE = 12;
 
-type ViewMode = "index" | "year" | "tag" | "graph";
+type ViewMode = "edition" | "index" | "year" | "tag" | "graph";
 type Density = "editorial" | "compact";
 type SortOrder = "desc" | "asc";
 
@@ -73,7 +75,7 @@ export default function Blog() {
   const [error, setError] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
 
-  const [viewMode, setViewMode] = useState<ViewMode>("graph");
+  const [viewMode, setViewMode] = useState<ViewMode>("edition");
   const [density, setDensity] = useState<Density>("editorial");
   const [sortOrder, setSortOrder] = useState<SortOrder>("desc");
   const [selectedTag, setSelectedTag] = useState<string | null>(
@@ -91,6 +93,8 @@ export default function Blog() {
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const defaultTag = t("未分类", "Uncategorized");
+  const isEdition = viewMode === "edition";
+  const latestPost = allPosts[0];
 
   // Sync URL ?tag= / ?year= if navigated from BlogPost tag click
   useEffect(() => {
@@ -107,9 +111,6 @@ export default function Blog() {
     let cancelled = false;
     setLoading(true);
     setError(false);
-    void getExternalGraph(token).then((graphData) => {
-      if (!cancelled) setExternalGraph(graphData);
-    });
     void getAllPosts(language, token)
       .then((posts) => {
         if (cancelled) return;
@@ -126,6 +127,17 @@ export default function Blog() {
       cancelled = true;
     };
   }, [isOwner, language, token, loadAttempt]);
+
+  useEffect(() => {
+    if (!isOwner || viewMode !== "graph") return;
+    let cancelled = false;
+    void getExternalGraph(token).then((graphData) => {
+      if (!cancelled) setExternalGraph(graphData);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOwner, token, viewMode]);
 
   // Keyboard shortcut "/" focuses search
   useEffect(() => {
@@ -166,13 +178,6 @@ export default function Blog() {
     });
     return map;
   }, [allPosts]);
-
-  const yearSpanLabel = useMemo(() => {
-    const years = Array.from(yearCounts.keys()).sort((a, b) => a - b);
-    if (years.length === 0) return "—";
-    if (years.length === 1) return String(years[0]);
-    return `${String(years[0]).slice(-2)}–${String(years[years.length - 1]).slice(-2)}`;
-  }, [yearCounts]);
 
   // Year & Tag filtered pool (used by Graph view so search highlights live without rebuilding layout)
   const yearTagFilteredPosts = useMemo(() => {
@@ -490,151 +495,56 @@ export default function Blog() {
 
   return (
     <div
-      className="min-h-[calc(100vh-3rem)] flex flex-col"
+      className="knowledge-home min-h-[calc(100vh-3rem)] flex flex-col"
       style={{ backgroundColor: "var(--kb-bg)", color: "var(--kb-ink)" }}
     >
-      {/* Compact Swiss Structural Masthead */}
-      <header
-        className="border-b-4"
-        style={{ borderColor: "var(--kb-border)" }}
-      >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-7 sm:py-9 flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div>
-            <div
-              className="flex items-center gap-2 font-mono-kb text-xs uppercase tracking-widest mb-2"
-              style={{ color: "var(--kb-ink-muted)" }}
-            >
-              <span
-                className="w-2 h-2 inline-block"
-                style={{ backgroundColor: "var(--kb-ok)" }}
-              />
-              <span>
-                WIKI.JUNEDRINLENG.COM // {t("私人知识库索引", "PRIVATE KNOWLEDGE INDEX")}
-              </span>
-            </div>
-            <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight">
-              {t("知识库", "Knowledge Base")}
-            </h1>
-          </div>
-
-          <div className="flex items-stretch gap-3">
-            {/* 3-Cell Swiss Telemetry Strip */}
-            <div
-              className="hidden md:grid grid-cols-3 border-2 font-mono-kb text-xs"
-              style={{ borderColor: "var(--kb-border)" }}
-            >
-              <div
-                className="px-4 py-2.5 border-r flex flex-col justify-center"
-                style={{ borderColor: "var(--kb-border-soft)" }}
-              >
-                <div className="text-xs opacity-55 mb-0.5">
-                  {t("条目", "NOTES")}
-                </div>
-                <div className="text-base font-bold tabular-nums">
-                  {loading ? "—" : String(allPosts.length).padStart(2, "0")}
-                </div>
-              </div>
-              <div
-                className="px-4 py-2.5 border-r flex flex-col justify-center"
-                style={{ borderColor: "var(--kb-border-soft)" }}
-              >
-                <div className="text-xs opacity-55 mb-0.5">
-                  {t("跨度", "SPAN")}
-                </div>
-                <div className="text-base font-bold tabular-nums">
-                  {loading ? "—" : yearSpanLabel}
-                </div>
-              </div>
-              <div className="px-4 py-2.5 flex flex-col justify-center">
-                <div className="text-xs opacity-55 mb-0.5">
-                  {t("主题", "TOPICS")}
-                </div>
-                <div className="text-base font-bold tabular-nums">
-                  {loading ? "—" : String(allTags.length).padStart(2, "0")}
-                </div>
-              </div>
-            </div>
-
-            <Link
-              to="/wiki"
-              className="kb-btn-outline px-4 py-2.5 flex flex-col justify-center font-mono-kb text-xs shrink-0"
-            >
-              <div className="text-xs opacity-55 mb-0.5 uppercase tracking-wider">
-                {t("百科 // WIKI", "ENCYCLOPEDIA")}
-              </div>
-              <div className="text-base font-bold inline-flex items-center gap-1.5 whitespace-nowrap">
-                <span>{t("进入 Wiki", "Open Wiki")}</span>
-                <ArrowUpRight className="w-4 h-4 shrink-0" />
-              </div>
-            </Link>
-          </div>
+      <header className="edition-header">
+        <div className="edition-masthead">
+          <p className="edition-meta edition-masthead-date">
+            {latestPost && !loading && !error
+              ? formatCatalogDate(latestPost.metadata.date)
+              : null}
+          </p>
+          <h1 className="edition-name">{t("LUNE 知识报", "The LUNE Review")}</h1>
+          <p className="edition-meta edition-masthead-count">
+            {t("私人知识库", "Private knowledge base")}
+            {!loading && !error && (
+              <span>{t(`${allPosts.length} 篇笔记`, `${allPosts.length} notes`)}</span>
+            )}
+          </p>
         </div>
+        <nav className="edition-nav" aria-label={t("知识库视图", "Knowledge base views")}>
+          {([
+            ["edition", t("头版", "Front page")],
+            ["graph", t("知识图谱", "Graph")],
+            ["index", t("目录", "Index")],
+            ["year", t("年份归档", "Archive")],
+            ["tag", t("主题", "Topics")],
+          ] as const).map(([mode, label]) => (
+            <button
+              key={mode}
+              type="button"
+              aria-pressed={viewMode === mode}
+              onClick={() => handleViewModeChange(mode)}
+            >
+              {label}
+            </button>
+          ))}
+          <Link to="/wiki">
+            Wiki <ArrowUpRight size={14} aria-hidden="true" />
+          </Link>
+        </nav>
       </header>
 
       {/* Asymmetric 2-Column Swiss Grid (stretches full height to footer) */}
       <div className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-10">
-        <div className="grid grid-cols-1 lg:grid-cols-[248px_1fr] lg:gap-10 min-h-full">
+        <div className={isEdition ? "min-h-full" : "grid grid-cols-1 lg:grid-cols-[248px_1fr] lg:gap-10 min-h-full"}>
           {/* LEFT COLUMN: full grid height so vertical border runs seamlessly top-to-bottom */}
           <aside
-            className="lg:border-r lg:pr-8"
+            className={isEdition ? "hidden" : "lg:border-r lg:pr-8"}
             style={{ borderColor: "var(--kb-border-mid)" }}
           >
             <div className="py-5 lg:py-8 lg:sticky lg:top-12 space-y-6">
-              {/* 1. View Mode Stack */}
-              <div>
-                <div
-                  className="font-mono-kb text-xs uppercase tracking-widest mb-2.5 font-bold"
-                  style={{ color: "var(--kb-ink-faint)" }}
-                >
-                  {t("视图模式", "VIEW MODE")}
-                </div>
-                <div
-                  className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-1 border-2"
-                  style={{ borderColor: "var(--kb-border)" }}
-                >
-                  {(
-                    [
-                      ["graph", "01", t("知识图谱", "Graph")],
-                      ["index", "02", t("目录索引", "Index")],
-                      ["year", "03", t("年份归档", "Archive")],
-                      ["tag", "04", t("主题分类", "Topics")],
-                    ] as const
-                  ).map(([mode, num, label], idx) => {
-                    const active = viewMode === mode;
-                    const borderCls =
-                      idx === 0
-                        ? ""
-                        : idx === 1
-                          ? "border-l-2 lg:border-l-0 lg:border-t-2"
-                          : idx === 2
-                            ? "border-t-2 sm:border-t-0 sm:border-l-2 lg:border-l-0 lg:border-t-2"
-                            : "border-t-2 border-l-2 sm:border-t-0 lg:border-l-0 lg:border-t-2";
-                    return (
-                      <button
-                        key={mode}
-                        type="button"
-                        onClick={() => handleViewModeChange(mode)}
-                        className={`px-3 py-2 flex items-center justify-between font-mono-kb text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer ${borderCls}`}
-                        style={{
-                          borderColor: "var(--kb-border)",
-                          backgroundColor: active
-                            ? "var(--kb-inv-bg)"
-                            : "transparent",
-                          color: active
-                            ? "var(--kb-inv-ink)"
-                            : "var(--kb-ink)",
-                        }}
-                      >
-                        <span>{label}</span>
-                        <span className="opacity-60 hidden lg:inline">
-                          {num}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
               {/* 2. Scalable Swiss Year Picker */}
               <YearPicker
                 yearCounts={yearCounts}
@@ -699,7 +609,7 @@ export default function Blog() {
           </aside>
 
           {/* RIGHT MAIN CATALOG STREAM */}
-          <main className="py-5 lg:py-8 lg:pb-12 min-w-0">
+          <main className={isEdition ? "edition-main min-w-0" : "py-5 lg:py-8 lg:pb-12 min-w-0"}>
             {/* Command Strip: Search + Sort + Density */}
             <div className="mb-6 space-y-3">
               <div className="flex flex-col sm:flex-row gap-2.5">
@@ -708,6 +618,7 @@ export default function Blog() {
                   <input
                     ref={searchInputRef}
                     type="text"
+                    aria-label={t("检索笔记", "Search notes")}
                     value={searchQuery}
                     onChange={(e) => {
                       setSearchQuery(e.target.value);
@@ -753,7 +664,7 @@ export default function Blog() {
                   )}
                 </div>
 
-                {viewMode !== "graph" && (
+                {!isEdition && viewMode !== "graph" && (
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
@@ -970,11 +881,25 @@ export default function Blog() {
               </div>
             )}
 
-            {/* 01. Index View */}
+            {!loading && !error && isEdition && !hasActiveFilters && (
+              <KnowledgeEdition
+                posts={allPosts}
+                topics={allTags}
+                formatDate={formatCatalogDate}
+                formatExcerpt={stripExcerptMarkdown}
+                onSelectTopic={(topic) => {
+                  handleToggleTag(topic);
+                  handleViewModeChange("index");
+                }}
+                onOpenIndex={() => handleViewModeChange("index")}
+              />
+            )}
+
+            {/* Index and front-page search results */}
             {!loading &&
               !error &&
               filteredPosts.length > 0 &&
-              viewMode === "index" && (
+              (viewMode === "index" || (isEdition && hasActiveFilters)) && (
                 <div>
                   {/* Latest Entry Featured Card */}
                   {showFeatured && (() => {
