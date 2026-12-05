@@ -701,8 +701,8 @@ export default function KnowledgeGraph({
         ctx.save();
         ctx.font =
           n.kind === "tag"
-            ? `${isPrimary ? "600" : "500"} 10.5px "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace`
-            : `${isPrimary ? "600" : "400"} ${isPrimary ? "11.5px" : "10.5px"} "Inter", "Noto Sans SC", system-ui, sans-serif`;
+            ? `${isPrimary ? "600" : "500"} 10.5px "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace`
+            : `${isPrimary ? "600" : "400"} ${isPrimary ? "11.5px" : "10.5px"} "IBM Plex Sans", "Noto Serif SC", system-ui, serif`;
 
         const isTagHub = n.kind === "tag";
         const tw = ctx.measureText(text).width;

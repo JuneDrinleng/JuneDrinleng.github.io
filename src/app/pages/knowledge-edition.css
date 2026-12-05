@@ -1,5 +1,5 @@
 .knowledge-home {
-  --edition-serif: Georgia, "Noto Serif SC", "Songti SC", SimSun, serif;
+  --edition-serif: "Playfair Display", "Noto Serif SC", "Songti SC", Georgia, serif;
 }
 
 .edition-header {
@@ -19,7 +19,7 @@
 
 .edition-name {
   font: 700 clamp(2.65rem, 6vw, 5.3rem) / 0.98 var(--edition-serif);
-  letter-spacing: -0.065em;
+  letter-spacing: -0.03em;
   text-align: center;
 }
 
@@ -81,7 +81,7 @@
 
 .edition-section-label {
   margin-bottom: 1rem;
-  font: 700 0.73rem / 1.4 var(--font-mono);
+  font: 700 0.73rem / 1.4 var(--font-mono-kb);
   letter-spacing: 0.11em;
   text-transform: uppercase;
 }
@@ -89,7 +89,7 @@
 .edition-meta {
   display: block;
   color: var(--kb-ink-muted);
-  font: 500 0.71rem / 1.55 var(--font-mono);
+  font: 500 0.71rem / 1.55 var(--font-mono-kb);
   font-variant-numeric: tabular-nums;
 }
 
@@ -103,7 +103,7 @@
 
 .edition-lead-title {
   font: 700 clamp(2.25rem, 4vw, 4rem) / 1.02 var(--edition-serif);
-  letter-spacing: -0.045em;
+  letter-spacing: -0.03em;
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
@@ -122,7 +122,7 @@
   overflow: hidden;
   overflow-wrap: anywhere;
   color: var(--kb-ink-muted);
-  font: 400 clamp(1.05rem, 2vw, 1.24rem) / 1.55 var(--edition-serif);
+  font: 400 clamp(1.05rem, 2vw, 1.24rem) / 1.6 var(--font-sans);
 }
 
 .edition-text-link {

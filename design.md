@@ -42,9 +42,9 @@ LUNE follows the **International Typographic Style (Swiss Editorial)** adapted f
 
 ## 2. Typography
 
-- **Display / Headings (`.font-display`)**: `"Space Grotesk", "Inter", "Noto Sans SC", system-ui, sans-serif`
-- **Body**: `"Inter", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif`
-- **Monospace / Metadata / Code (`.font-mono-kb`)**: `"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace`
+- **Display / Headings (`.font-display` & `--edition-serif`)**: `"Playfair Display", "Noto Serif SC", "Songti SC", Georgia, serif`
+- **Body**: `"IBM Plex Sans", "Noto Serif SC", "Songti SC", -apple-system, BlinkMacSystemFont, "Segoe UI", Georgia, serif`
+- **Monospace / Metadata / Code (`.font-mono-kb`)**: `"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`
 - **Casing Rules**:
   - `uppercase` + wide tracking is restricted to micro-labels, navigation chrome, badges, and section headers.
   - **Article titles and headings (`h1`–`h4`) use natural casing** so technical identifiers (`useEffect`, `pywebview`, `KaTeX`, `iOS`) render accurately.
